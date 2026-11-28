@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="HardwareInputStateStorage">
+    <option name="enabledDevices">
+      <map>
+        <entry key="Default::serial=172.16.11.31:5555;connection=5935ae23" value="1795499617151" />
+      </map>
+    </option>
+  </component>
+</project>

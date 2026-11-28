@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "name": "epilepsy_16_8x2",
+  "simulated": false,
+  "view_aspect": 1.0,
+  "view_fov_deg": 24.0,
+  "viewing_distance_cm": 50.0,
+  "homography": [
+    [1.0, 0.0, 0.0],
+    [0.0, 1.0, 0.0],
+    [0.0, 0.0, 1.0]
+  ],
+  "activation_mode": "regions",
+  "max_distance": 0.08,
+  "switch_margin": 0.01,
+  "switch_dwell_ms": 80.0,
+  "smoothing_ms": 60.0,
+  "detection_confidence": 0.25,
+  "detection_stride": 5,
+  "detector_grace_ms": 500.0,
+  "target_classes": [],
+  "hand_guidance": true,
+  "points": [
+    {"id": "R1C1", "x": 0.15, "y": 0.40, "width": 0.075, "height": 0.085, "channel_id": 0, "current_ma": 1.0, "frequency_hz": 50, "pulse_width_us": 200, "duration_sec": 0.25},
+    {"id": "R1C2", "x": 0.25, "y": 0.40, "width": 0.075, "height": 0.085, "channel_id": 1, "current_ma": 1.0, "frequency_hz": 50, "pulse_width_us": 200, "duration_sec": 0.25},
+    {"id": "R1C3", "x": 0.35, "y": 0.40, "width": 0.075, "height": 0.085, "channel_id": 2, "current_ma": 1.0, "frequency_hz": 50, "pulse_width_us": 200, "duration_sec": 0.25},
+    {"id": "R1C4", "x": 0.45, "y": 0.40, "width": 0.075, "height": 0.085, "channel_id": 3, "current_ma": 1.0, "frequency_hz": 50, "pulse_width_us": 200, "duration_sec": 0.25},
+    {"id": "R1C5", "x": 0.55, "y": 0.40, "width": 0.075, "height": 0.085, "channel_id": 4, "current_ma": 1.0, "frequency_hz": 50, "pulse_width_us": 200, "duration_sec": 0.25},
+    {"id": "R1C6", "x": 0.65, "y": 0.40, "width": 0.075, "height": 0.085, "channel_id": 5, "current_ma": 1.0, "frequency_hz": 50, "pulse_width_us": 200, "duration_sec": 0.25},
+    {"id": "R1C7", "x": 0.75, "y": 0.40, "width": 0.075, "height": 0.085, "channel_id": 6, "current_ma": 1.0, "frequency_hz": 50, "pulse_width_us": 200, "duration_sec": 0.25},
+    {"id": "R1C8", "x": 0.85, "y": 0.40, "width": 0.075, "height": 0.085, "channel_id": 7, "current_ma": 1.0, "frequency_hz": 50, "pulse_width_us": 200, "duration_sec": 0.25},
+    {"id": "R2C1", "x": 0.15, "y": 0.60, "width": 0.075, "height": 0.085, "channel_id": 8, "current_ma": 1.0, "frequency_hz": 50, "pulse_width_us": 200, "duration_sec": 0.25},
+    {"id": "R2C2", "x": 0.25, "y": 0.60, "width": 0.075, "height": 0.085, "channel_id": 9, "current_ma": 1.0, "frequency_hz": 50, "pulse_width_us": 200, "duration_sec": 0.25},
+    {"id": "R2C3", "x": 0.35, "y": 0.60, "width": 0.075, "height": 0.085, "channel_id": 10, "current_ma": 1.0, "frequency_hz": 50, "pulse_width_us": 200, "duration_sec": 0.25},
+    {"id": "R2C4", "x": 0.45, "y": 0.60, "width": 0.075, "height": 0.085, "channel_id": 11, "current_ma": 1.0, "frequency_hz": 50, "pulse_width_us": 200, "duration_sec": 0.25},
+    {"id": "R2C5", "x": 0.55, "y": 0.60, "width": 0.075, "height": 0.085, "channel_id": 12, "current_ma": 1.0, "frequency_hz": 50, "pulse_width_us": 200, "duration_sec": 0.25},
+    {"id": "R2C6", "x": 0.65, "y": 0.60, "width": 0.075, "height": 0.085, "channel_id": 13, "current_ma": 1.0, "frequency_hz": 50, "pulse_width_us": 200, "duration_sec": 0.25},
+    {"id": "R2C7", "x": 0.75, "y": 0.60, "width": 0.075, "height": 0.085, "channel_id": 14, "current_ma": 1.0, "frequency_hz": 50, "pulse_width_us": 200, "duration_sec": 0.25},
+    {"id": "R2C8", "x": 0.85, "y": 0.60, "width": 0.075, "height": 0.085, "channel_id": 15, "current_ma": 1.0, "frequency_hz": 50, "pulse_width_us": 200, "duration_sec": 0.25}
+  ]
+}

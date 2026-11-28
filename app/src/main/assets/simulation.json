@@ -1,0 +1,432 @@
+{
+  "schema_version": 1,
+  "name": "会议 36 点非规则区域模拟（散点排布与不规则光斑，未标定）",
+  "simulated": true,
+  "view_aspect": 1.0,
+  "view_fov_deg": 24.0,
+  "viewing_distance_cm": 50.0,
+  "homography": [
+    [
+      1.0,
+      0.0,
+      0.0
+    ],
+    [
+      0.0,
+      1.0,
+      0.0
+    ],
+    [
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "activation_mode": "regions",
+  "max_distance": 0.04,
+  "switch_margin": 0,
+  "switch_dwell_ms": 0,
+  "smoothing_ms": 0,
+  "detection_confidence": 0.25,
+  "detection_stride": 1,
+  "detector_grace_ms": 500,
+  "target_classes": [],
+  "points": [
+    {
+      "id": "P73",
+      "x": 0.264495,
+      "y": 0.080364,
+      "width": 0.1626,
+      "height": 0.143,
+      "angle": -39.3,
+      "shape": "ellipse",
+      "brightness": 0.82,
+      "enabled": true
+    },
+    {
+      "id": "P111",
+      "x": 0.453891,
+      "y": 0.103627,
+      "width": 0.1583,
+      "height": 0.1275,
+      "angle": -51.5,
+      "shape": "irregular",
+      "brightness": 0.86,
+      "enabled": true
+    },
+    {
+      "id": "P117",
+      "x": 0.623691,
+      "y": 0.103923,
+      "width": 0.1591,
+      "height": 0.1379,
+      "angle": -29.1,
+      "shape": "irregular",
+      "brightness": 0.83,
+      "enabled": true
+    },
+    {
+      "id": "P156",
+      "x": 0.878301,
+      "y": 0.154652,
+      "width": 0.1581,
+      "height": 0.1359,
+      "angle": -24.7,
+      "shape": "irregular",
+      "brightness": 0.97,
+      "enabled": true
+    },
+    {
+      "id": "P184",
+      "x": 0.730182,
+      "y": 0.155746,
+      "width": 0.1441,
+      "height": 0.1095,
+      "angle": 56.4,
+      "shape": "irregular",
+      "brightness": 0.82,
+      "enabled": true
+    },
+    {
+      "id": "P195",
+      "x": 0.091547,
+      "y": 0.190201,
+      "width": 0.1458,
+      "height": 0.1305,
+      "angle": 2.9,
+      "shape": "arc",
+      "brightness": 0.83,
+      "enabled": true
+    },
+    {
+      "id": "P210",
+      "x": 0.557755,
+      "y": 0.220599,
+      "width": 0.1299,
+      "height": 0.1074,
+      "angle": -22.6,
+      "shape": "arc",
+      "brightness": 0.93,
+      "enabled": true
+    },
+    {
+      "id": "P231",
+      "x": 0.216774,
+      "y": 0.218951,
+      "width": 0.1575,
+      "height": 0.1163,
+      "angle": 3.2,
+      "shape": "irregular",
+      "brightness": 0.86,
+      "enabled": true
+    },
+    {
+      "id": "P303",
+      "x": 0.460685,
+      "y": 0.2898,
+      "width": 0.106,
+      "height": 0.0753,
+      "angle": -19.3,
+      "shape": "irregular",
+      "brightness": 0.92,
+      "enabled": true
+    },
+    {
+      "id": "P309",
+      "x": 0.628637,
+      "y": 0.308629,
+      "width": 0.119,
+      "height": 0.0898,
+      "angle": 11.5,
+      "shape": "irregular",
+      "brightness": 0.82,
+      "enabled": true
+    },
+    {
+      "id": "P330",
+      "x": 0.315505,
+      "y": 0.325479,
+      "width": 0.1123,
+      "height": 0.0847,
+      "angle": 84.2,
+      "shape": "irregular",
+      "brightness": 0.91,
+      "enabled": true
+    },
+    {
+      "id": "P347",
+      "x": 0.831744,
+      "y": 0.339983,
+      "width": 0.1502,
+      "height": 0.1332,
+      "angle": 1.6,
+      "shape": "arc",
+      "brightness": 0.91,
+      "enabled": true
+    },
+    {
+      "id": "P388",
+      "x": 0.113911,
+      "y": 0.378601,
+      "width": 0.135,
+      "height": 0.1129,
+      "angle": 53.2,
+      "shape": "irregular",
+      "brightness": 0.88,
+      "enabled": true
+    },
+    {
+      "id": "P429",
+      "x": 0.387547,
+      "y": 0.438987,
+      "width": 0.0949,
+      "height": 0.0778,
+      "angle": -52.2,
+      "shape": "ellipse",
+      "brightness": 0.9,
+      "enabled": true
+    },
+    {
+      "id": "P435",
+      "x": 0.580182,
+      "y": 0.436385,
+      "width": 0.1119,
+      "height": 0.0773,
+      "angle": 1.5,
+      "shape": "irregular",
+      "brightness": 0.97,
+      "enabled": true
+    },
+    {
+      "id": "P457",
+      "x": 0.275641,
+      "y": 0.432853,
+      "width": 0.1137,
+      "height": 0.0871,
+      "angle": 41.5,
+      "shape": "irregular",
+      "brightness": 0.81,
+      "enabled": true
+    },
+    {
+      "id": "P503",
+      "x": 0.691284,
+      "y": 0.478699,
+      "width": 0.1232,
+      "height": 0.108,
+      "angle": -86.0,
+      "shape": "irregular",
+      "brightness": 0.89,
+      "enabled": true
+    },
+    {
+      "id": "P528",
+      "x": 0.497806,
+      "y": 0.531473,
+      "width": 0.0898,
+      "height": 0.0587,
+      "angle": -40.4,
+      "shape": "ellipse",
+      "brightness": 0.9,
+      "enabled": true
+    },
+    {
+      "id": "P541",
+      "x": 0.876072,
+      "y": 0.514908,
+      "width": 0.1383,
+      "height": 0.0982,
+      "angle": -53.5,
+      "shape": "ellipse",
+      "brightness": 0.79,
+      "enabled": true
+    },
+    {
+      "id": "P550",
+      "x": 0.169709,
+      "y": 0.555524,
+      "width": 0.132,
+      "height": 0.1024,
+      "angle": 25.7,
+      "shape": "ellipse",
+      "brightness": 0.79,
+      "enabled": true
+    },
+    {
+      "id": "P588",
+      "x": 0.343621,
+      "y": 0.557395,
+      "width": 0.1138,
+      "height": 0.0915,
+      "angle": -17.7,
+      "shape": "arc",
+      "brightness": 0.8,
+      "enabled": true
+    },
+    {
+      "id": "P596",
+      "x": 0.623023,
+      "y": 0.560474,
+      "width": 0.0952,
+      "height": 0.0615,
+      "angle": -12.7,
+      "shape": "irregular",
+      "brightness": 0.95,
+      "enabled": true
+    },
+    {
+      "id": "P633",
+      "x": 0.745057,
+      "y": 0.603779,
+      "width": 0.1286,
+      "height": 0.0954,
+      "angle": 82.0,
+      "shape": "irregular",
+      "brightness": 0.87,
+      "enabled": true
+    },
+    {
+      "id": "P648",
+      "x": 0.217875,
+      "y": 0.633462,
+      "width": 0.1348,
+      "height": 0.0974,
+      "angle": 64.2,
+      "shape": "arc",
+      "brightness": 0.87,
+      "enabled": true
+    },
+    {
+      "id": "P689",
+      "x": 0.531363,
+      "y": 0.679753,
+      "width": 0.121,
+      "height": 0.1005,
+      "angle": 74.0,
+      "shape": "irregular",
+      "brightness": 0.92,
+      "enabled": true
+    },
+    {
+      "id": "P707",
+      "x": 0.08,
+      "y": 0.707375,
+      "width": 0.1657,
+      "height": 0.1375,
+      "angle": -16.6,
+      "shape": "irregular",
+      "brightness": 0.85,
+      "enabled": true
+    },
+    {
+      "id": "P726",
+      "x": 0.659943,
+      "y": 0.715141,
+      "width": 0.1222,
+      "height": 0.108,
+      "angle": -40.5,
+      "shape": "irregular",
+      "brightness": 0.84,
+      "enabled": true
+    },
+    {
+      "id": "P747",
+      "x": 0.336735,
+      "y": 0.754184,
+      "width": 0.1176,
+      "height": 0.1055,
+      "angle": 65.2,
+      "shape": "irregular",
+      "brightness": 0.96,
+      "enabled": true
+    },
+    {
+      "id": "P766",
+      "x": 0.92,
+      "y": 0.747237,
+      "width": 0.1389,
+      "height": 0.1261,
+      "angle": -18.0,
+      "shape": "irregular",
+      "brightness": 0.8,
+      "enabled": true
+    },
+    {
+      "id": "P794",
+      "x": 0.814138,
+      "y": 0.769609,
+      "width": 0.1454,
+      "height": 0.1082,
+      "angle": 30.4,
+      "shape": "irregular",
+      "brightness": 0.91,
+      "enabled": true
+    },
+    {
+      "id": "P814",
+      "x": 0.411297,
+      "y": 0.814149,
+      "width": 0.135,
+      "height": 0.1161,
+      "angle": -86.7,
+      "shape": "irregular",
+      "brightness": 0.79,
+      "enabled": true
+    },
+    {
+      "id": "P852",
+      "x": 0.602245,
+      "y": 0.844266,
+      "width": 0.1508,
+      "height": 0.1162,
+      "angle": 74.8,
+      "shape": "irregular",
+      "brightness": 0.86,
+      "enabled": true
+    },
+    {
+      "id": "P869",
+      "x": 0.137415,
+      "y": 0.853171,
+      "width": 0.1616,
+      "height": 0.1232,
+      "angle": 75.1,
+      "shape": "irregular",
+      "brightness": 0.92,
+      "enabled": true
+    },
+    {
+      "id": "P912",
+      "x": 0.497289,
+      "y": 0.899113,
+      "width": 0.1422,
+      "height": 0.1114,
+      "angle": -74.3,
+      "shape": "arc",
+      "brightness": 0.78,
+      "enabled": true
+    },
+    {
+      "id": "P938",
+      "x": 0.293247,
+      "y": 0.903665,
+      "width": 0.1667,
+      "height": 0.134,
+      "angle": 83.3,
+      "shape": "ellipse",
+      "brightness": 0.95,
+      "enabled": true
+    },
+    {
+      "id": "P954",
+      "x": 0.792855,
+      "y": 0.92,
+      "width": 0.1688,
+      "height": 0.1298,
+      "angle": -15.7,
+      "shape": "irregular",
+      "brightness": 0.82,
+      "enabled": true
+    }
+  ]
+}
