@@ -250,10 +250,8 @@ class GuidePipelineController(
             }
             val fresh = if (infer) {
                 NativeEngine.detect(frame, conf, config.targetClasses).filterNot { det ->
-                    handDet != null && (
-                        det.label == "person" ||
-                            (config.targetClasses.isEmpty() && det.confidence < 0.65 && det.box.iou(handDet.box) >= 0.30)
-                        )
+                    det.label == "person" ||
+                        (handDet != null && config.targetClasses.isEmpty() && det.confidence < 0.65 && det.box.iou(handDet.box) >= 0.30)
                 }
             } else {
                 null

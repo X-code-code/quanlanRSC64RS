@@ -2,6 +2,7 @@ package com.pointguide.android
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -38,7 +39,7 @@ import kotlin.math.roundToInt
 class MainActivity : Activity(), FrameSink, QuanlanStimulatorClient.Listener {
     private lateinit var sourceSpinner: Spinner
     private lateinit var presetSpinner: Spinner
-    private lateinit var classSpinner: Spinner
+    private lateinit var btnTarget: Button
     private lateinit var btnStart: Button
     private lateinit var btnRoi: Button
     private lateinit var btnClear: Button
@@ -80,11 +81,8 @@ class MainActivity : Activity(), FrameSink, QuanlanStimulatorClient.Listener {
     private var importedConfig: GuideConfig? = null
     private lateinit var presetEntries: MutableList<Pair<String, String>>
     private lateinit var presetAdapter: ArrayAdapter<String>
-    private lateinit var targetAdapter: ArrayAdapter<String>
-    private var spinnerDetections: List<Detection> = emptyList()
-    private var lastTargetSpinnerItems: List<String> = emptyList()
-    private var targetSpinnerHasClearItem = false
-    private var updatingTargetSpinner = false
+    private var latestDetections: List<Detection> = emptyList()
+    private var latestLocked: Boolean = false
 
     private val leadOffsetSteps = listOf(0.0, 0.02, 0.04, 0.06, 0.08, 0.10)
 
@@ -129,7 +127,7 @@ class MainActivity : Activity(), FrameSink, QuanlanStimulatorClient.Listener {
 
         sourceSpinner = findViewById(R.id.source_spinner)
         presetSpinner = findViewById(R.id.preset_spinner)
-        classSpinner = findViewById(R.id.class_spinner)
+        btnTarget = findViewById(R.id.btn_target)
         btnStart = findViewById(R.id.btn_start)
         btnRoi = findViewById(R.id.btn_roi)
         btnClear = findViewById(R.id.btn_clear)
@@ -328,21 +326,65 @@ class MainActivity : Activity(), FrameSink, QuanlanStimulatorClient.Listener {
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
 
-        targetAdapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_dropdown_item,
-            mutableListOf("启动后选目标"),
-        )
-        classSpinner.adapter = targetAdapter
         resetTargetSpinner(runningNow = false)
-        classSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
-                if (updatingTargetSpinner || !running || pos <= 0) return
-                if (pos <= spinnerDetections.size) {
-                    val det = spinnerDetections[pos - 1]
+        btnTarget.setOnClickListener {
+            showTargetPickerDialog()
+        }
+    }
+
+    private fun resetTargetSpinner(runningNow: Boolean) {
+        latestDetections = emptyList()
+        latestLocked = false
+        btnTarget.isEnabled = false
+        btnTarget.alpha = if (runningNow) 0.65f else 0.5f
+        setButtonTint(btnTarget, "#1C252C")
+        btnTarget.text = if (runningNow) "搜索目标中…" else "启动后选目标"
+    }
+
+    private fun syncTargetSpinner(s: UiSnapshot) {
+        val isTracking = s.target.status == "tracking"
+        latestDetections = s.detections
+        latestLocked = isTracking
+        if (!isTracking && s.detections.isEmpty()) {
+            btnTarget.isEnabled = false
+            btnTarget.alpha = 0.65f
+            setButtonTint(btnTarget, "#1C252C")
+            btnTarget.text = "搜索目标中…"
+            return
+        }
+        btnTarget.isEnabled = true
+        btnTarget.alpha = 1.0f
+        if (isTracking) {
+            val lockedName = if (s.target.label.isNotEmpty()) CocoClasses.display(s.target.label) else "目标"
+            setButtonTint(btnTarget, "#2E6A52")
+            btnTarget.text = "已锁定: $lockedName ▾"
+        } else {
+            setButtonTint(btnTarget, "#1C252C")
+            btnTarget.text = "选择目标 (${s.detections.size}) ▾"
+        }
+    }
+
+    private fun showTargetPickerDialog() {
+        if (!running) return
+        val frozenDets = latestDetections.toList()
+        val wasLocked = latestLocked
+        if (frozenDets.isEmpty() && !wasLocked) return
+
+        val labels = ArrayList<String>(frozenDets.size + 1)
+        frozenDets.forEachIndexed { idx, det ->
+            labels.add("${idx + 1}. ${CocoClasses.display(det.label)}  (${(det.confidence * 100).toInt()}%)")
+        }
+        if (wasLocked) {
+            labels.add("取消锁定（重新搜索）")
+        }
+        AlertDialog.Builder(this)
+            .setTitle(if (wasLocked) "切换或取消目标" else "选择要锁定的目标")
+            .setItems(labels.toTypedArray()) { _, which ->
+                if (which < frozenDets.size) {
+                    val det = frozenDets[which]
                     controller.selectDetection(det)
                     statusText.text = "已锁定：${CocoClasses.display(det.label)}"
-                } else if (targetSpinnerHasClearItem && pos == spinnerDetections.size + 1) {
+                } else if (wasLocked) {
                     controller.clearSelection()
                     phospheneView.updateGuide(GuideResult())
                     presentation?.updateGuide(GuideResult())
@@ -350,57 +392,8 @@ class MainActivity : Activity(), FrameSink, QuanlanStimulatorClient.Listener {
                     statusText.text = "已清除锁定目标"
                 }
             }
-            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
-        }
-    }
-
-    private fun resetTargetSpinner(runningNow: Boolean) {
-        spinnerDetections = emptyList()
-        targetSpinnerHasClearItem = false
-        val label = if (runningNow) "搜索目标中…" else "启动后选目标"
-        applyTargetSpinnerItems(listOf(label), enabled = false, alpha = if (runningNow) 0.65f else 0.5f)
-    }
-
-    private fun syncTargetSpinner(s: UiSnapshot) {
-        val isTracking = s.target.status == "tracking"
-        val dets = s.detections
-        spinnerDetections = dets
-        if (!isTracking && dets.isEmpty()) {
-            targetSpinnerHasClearItem = false
-            applyTargetSpinnerItems(listOf("搜索目标中…"), enabled = false, alpha = 0.65f)
-            return
-        }
-        val items = ArrayList<String>(dets.size + 2)
-        if (isTracking) {
-            val lockedName = if (s.target.label.isNotEmpty()) CocoClasses.display(s.target.label) else "目标"
-            items.add("已锁定: $lockedName")
-        } else {
-            items.add("选择目标 (${dets.size})")
-        }
-        dets.forEachIndexed { idx, det ->
-            items.add("${idx + 1}. ${CocoClasses.display(det.label)}")
-        }
-        targetSpinnerHasClearItem = isTracking
-        if (isTracking) {
-            items.add("取消锁定")
-        }
-        applyTargetSpinnerItems(items, enabled = true, alpha = 1.0f)
-    }
-
-    private fun applyTargetSpinnerItems(items: List<String>, enabled: Boolean, alpha: Float) {
-        classSpinner.isEnabled = enabled
-        classSpinner.alpha = alpha
-        if (items == lastTargetSpinnerItems) return
-        lastTargetSpinnerItems = items
-        updatingTargetSpinner = true
-        try {
-            targetAdapter.clear()
-            targetAdapter.addAll(items)
-            targetAdapter.notifyDataSetChanged()
-            classSpinner.setSelection(0, false)
-        } finally {
-            updatingTargetSpinner = false
-        }
+            .setNegativeButton("关闭", null)
+            .show()
     }
 
     private fun setupButtons() {

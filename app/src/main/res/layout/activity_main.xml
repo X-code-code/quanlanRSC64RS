@@ -41,12 +41,24 @@
                 android:layout_width="6dp"
                 android:layout_height="1dp" />
 
-            <Spinner
-                android:id="@+id/class_spinner"
+            <Button
+                android:id="@+id/btn_target"
                 android:layout_width="0dp"
                 android:layout_height="38dp"
                 android:layout_weight="1.15"
-                android:background="#1C252C" />
+                android:backgroundTint="#1C252C"
+                android:ellipsize="end"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:maxLines="1"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:paddingLeft="8dp"
+                android:paddingRight="8dp"
+                android:text="启动后选目标"
+                android:textAllCaps="false"
+                android:textColor="#E6EEF3"
+                android:textSize="12sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -181,91 +193,91 @@
 
             <Button
                 android:id="@+id/btn_stim"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
                 android:layout_height="32dp"
+                android:layout_weight="1.15"
                 android:backgroundTint="#26323B"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:minWidth="0dp"
                 android:minHeight="0dp"
-                android:paddingLeft="10dp"
-                android:paddingRight="10dp"
+                android:paddingLeft="4dp"
+                android:paddingRight="4dp"
                 android:text="刺激器: 关"
                 android:textColor="#E6EEF3"
                 android:textSize="11sp" />
 
             <View
-                android:layout_width="6dp"
+                android:layout_width="4dp"
                 android:layout_height="1dp" />
 
             <Button
                 android:id="@+id/btn_import"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
                 android:layout_height="32dp"
+                android:layout_weight="0.75"
                 android:backgroundTint="#26323B"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:minWidth="0dp"
                 android:minHeight="0dp"
-                android:paddingLeft="10dp"
-                android:paddingRight="10dp"
+                android:paddingLeft="4dp"
+                android:paddingRight="4dp"
                 android:text="导入"
                 android:textColor="#E6EEF3"
                 android:textSize="11sp" />
 
             <View
-                android:layout_width="6dp"
+                android:layout_width="4dp"
                 android:layout_height="1dp" />
 
             <Button
                 android:id="@+id/btn_glasses_mode"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
                 android:layout_height="32dp"
+                android:layout_weight="1.15"
                 android:backgroundTint="#26323B"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:minWidth="0dp"
                 android:minHeight="0dp"
-                android:paddingLeft="8dp"
-                android:paddingRight="8dp"
+                android:paddingLeft="4dp"
+                android:paddingRight="4dp"
                 android:text="眼镜: 镜像"
                 android:textColor="#E6EEF3"
                 android:textSize="11sp" />
 
             <View
-                android:layout_width="6dp"
+                android:layout_width="4dp"
                 android:layout_height="1dp" />
 
             <Button
                 android:id="@+id/btn_lead"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
                 android:layout_height="32dp"
+                android:layout_weight="1.05"
                 android:backgroundTint="#26323B"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:minWidth="0dp"
                 android:minHeight="0dp"
-                android:paddingLeft="8dp"
-                android:paddingRight="8dp"
+                android:paddingLeft="4dp"
+                android:paddingRight="4dp"
                 android:text="前伸: 4%"
                 android:textColor="#E6EEF3"
                 android:textSize="11sp" />
-
-            <View
-                android:layout_width="8dp"
-                android:layout_height="1dp" />
-
-            <TextView
-                android:id="@+id/stim_status_text"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="刺激器未启动 | 眼镜副屏: 检测中"
-                android:textColor="#8EA3B0"
-                android:textSize="11sp" />
         </LinearLayout>
+
+        <TextView
+            android:id="@+id/stim_status_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="刺激器未启动 | 眼镜副屏: 检测中"
+            android:textColor="#8EA3B0"
+            android:textSize="11sp" />
 
         <TextView
             android:id="@+id/status_text"

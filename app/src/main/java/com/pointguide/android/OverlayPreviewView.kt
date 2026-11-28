@@ -125,16 +125,17 @@ class OverlayPreviewView @JvmOverloads constructor(
         canvas.drawBitmap(s.bitmap, null, imageRect, null)
 
         val lockedBox = s.target.box
-        s.detections.forEachIndexed { idx, det ->
-            if (lockedBox != null && det.box.iou(lockedBox) > 0.85) return@forEachIndexed
-            val r = mapBox(det.box)
-            canvas.drawRect(r, candidatePaint)
-            canvas.drawText(
-                "${idx + 1} ${CocoClasses.display(det.label)} ${"%.2f".format(det.confidence)}",
-                r.left + 8f,
-                max(imageRect.top + 30f, r.top + 30f),
-                candidateTextPaint,
-            )
+        if (lockedBox == null) {
+            s.detections.forEachIndexed { idx, det ->
+                val r = mapBox(det.box)
+                canvas.drawRect(r, candidatePaint)
+                canvas.drawText(
+                    "${idx + 1} ${CocoClasses.display(det.label)} ${"%.2f".format(det.confidence)}",
+                    r.left + 8f,
+                    max(imageRect.top + 30f, r.top + 30f),
+                    candidateTextPaint,
+                )
+            }
         }
 
         if (lockedBox != null) {
