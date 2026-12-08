@@ -62,6 +62,16 @@ object NativeEngine {
         y2: Float,
     ): Boolean
 
+    external fun nativeAppearanceScore(
+        rgba: ByteArray,
+        width: Int,
+        height: Int,
+        x1: Float,
+        y1: Float,
+        x2: Float,
+        y2: Float,
+    ): Float
+
     external fun nativeYuv420ToRgba(
         yBuf: ByteBuffer,
         yRowStride: Int,
@@ -136,4 +146,10 @@ class NativeFrameTracker : FrameTrackerBackend<RgbaFrame> {
             frame.data, frame.width, frame.height,
             candidate.x1.toFloat(), candidate.y1.toFloat(), candidate.x2.toFloat(), candidate.y2.toFloat(),
         )
+
+    override fun appearanceScore(frame: RgbaFrame, candidate: Box): Double =
+        NativeEngine.nativeAppearanceScore(
+            frame.data, frame.width, frame.height,
+            candidate.x1.toFloat(), candidate.y1.toFloat(), candidate.x2.toFloat(), candidate.y2.toFloat(),
+        ).toDouble()
 }

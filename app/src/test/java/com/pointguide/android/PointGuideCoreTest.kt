@@ -317,4 +317,76 @@ class PointGuideCoreTest {
         val actualCrc = ((pkt[29].toInt() and 0xFF) shl 8) or (pkt[28].toInt() and 0xFF)
         assertEquals(expectedCrc, actualCrc)
     }
+
+    @Test
+    fun handLandmarkSmootherDampsJitterAndClampsOccludedFingerSpike() {
+        val smoother = HandLandmarkSmoother()
+        val base = List(21) { i -> Landmark2D(0.40 + i * 0.005, 0.50 + i * 0.004) }
+        val s0 = smoother.smooth(base, 0.0)
+        assertEquals(21, s0.size)
+        assertEquals(base[8].x, s0[8].x, 1e-6)
+
+        // Small high-frequency jitter on index fingertip (landmark 8) should be damped
+        val jittered = base.toMutableList().apply {
+            this[8] = Landmark2D(base[8].x + 0.025, base[8].y - 0.020)
+        }
+        val s1 = smoother.smooth(jittered, 33.0)
+        val dampedDeltaX = kotlin.math.abs(s1[8].x - s0[8].x)
+        assertTrue("Expected jitter to be damped, got $dampedDeltaX", dampedDeltaX < 0.015)
+
+        // Sudden occluded-finger spike (0.35 jump on landmark 20 while palm stays still) should be strongly clamped
+        val spiked = base.toMutableList().apply {
+            this[20] = Landmark2D(base[20].x + 0.35, base[20].y - 0.30)
+        }
+        val s2 = smoother.smooth(spiked, 66.0)
+        val spikeDeltaX = kotlin.math.abs(s2[20].x - s1[20].x)
+        assertTrue("Expected single-frame finger spike to be clamped, got $spikeDeltaX", spikeDeltaX < 0.04)
+    }
+
+    @Test
+    fun targetLockerReacquiresAfterLongAbsenceAngleChangeAndWithMultipleSameClassObjects() {
+        // Case 1: Object lost for >15 seconds (past old 8s limit) and returns from a new angle (appearanceScore low)
+        val locker1 = TargetLocker<String>(graceMs = 300.0) {
+            object : FrameTrackerBackend<String> {
+                override fun start(frame: String, box: Box) = Unit
+                override fun update(frame: String): Box? = null
+                override fun appearanceMatches(frame: String, candidate: Box): Boolean = false
+                override fun appearanceScore(frame: String, candidate: Box): Double = 0.20
+            }
+        }
+        val origBox = Box(0.55, 0.30, 0.72, 0.58)
+        assertEquals("tracking", locker1.update("f0", listOf(Detection(origBox, 0.55, "cup")), 0.0).status)
+        assertEquals("lost", locker1.update("f1", emptyList(), 500.0).status)
+        assertTrue(locker1.isLost())
+
+        // 16 seconds later, cup reappears from a different angle & slightly shifted position
+        val returnedBox1 = Box(0.42, 0.32, 0.58, 0.60)
+        val returnedBox2 = Box(0.44, 0.33, 0.60, 0.61)
+        locker1.update("f2", listOf(Detection(returnedBox1, 0.36, "cup")), 16000.0)
+        val relocked = locker1.update("f3", listOf(Detection(returnedBox2, 0.38, "cup")), 16450.0)
+        assertEquals("tracking", relocked.status)
+        assertEquals("model_reacquired", relocked.source)
+        assertTrue(!locker1.isLost())
+
+        // Case 2: Multiple same-class objects visible after loss -> picks the one matching appearance & proximity
+        val locker2 = TargetLocker<String>(graceMs = 300.0) {
+            object : FrameTrackerBackend<String> {
+                override fun start(frame: String, box: Box) = Unit
+                override fun update(frame: String): Box? = null
+                override fun appearanceScore(frame: String, candidate: Box): Double =
+                    if (candidate.centerX > 0.5) 0.78 else 0.15
+            }
+        }
+        val rightCup = Box(0.60, 0.30, 0.76, 0.56)
+        val leftBottle = Box(0.10, 0.30, 0.24, 0.56)
+        locker2.lock("f0", rightCup, 0.0, "cup", manual = false)
+        assertEquals("lost", locker2.update("f1", emptyList(), 500.0).status)
+
+        val multiDets = listOf(Detection(leftBottle, 0.70, "bottle"), Detection(rightCup, 0.45, "cup"))
+        locker2.update("f2", multiDets, 10000.0)
+        val picked = locker2.update("f3", multiDets, 10450.0)
+        assertEquals("tracking", picked.status)
+        assertEquals("model_reacquired", picked.source)
+        assertEquals(rightCup.centerX, picked.box!!.centerX, 1e-4)
+    }
 }

@@ -9,11 +9,19 @@ import android.graphics.RectF
 import android.util.Log
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.tasks.core.BaseOptions
+import com.google.mediapipe.tasks.core.Delegate
 import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker
+import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+
+data class Landmark2D(
+    val x: Double,
+    val y: Double,
+)
 
 data class HandDetection(
     val box: Box,
@@ -21,6 +29,7 @@ data class HandDetection(
     val palmY: Double,
     val confidence: Double,
     val handedness: String = "",
+    val landmarks: List<Landmark2D> = emptyList(),
 )
 
 data class HandResult(
@@ -31,6 +40,7 @@ data class HandResult(
     val blinkOn: Boolean = false,
     val aligned: Boolean = false,
     val status: String = "absent",
+    val landmarks: List<Landmark2D> = emptyList(),
 )
 
 object HandGuidanceEvaluator {
@@ -89,6 +99,7 @@ object HandGuidanceEvaluator {
                 blinkOn = true,
                 aligned = true,
                 status = "aligned",
+                landmarks = handDet.landmarks,
             )
         }
         val blinkOn = (max(0L, timestampMs.toLong()) % BLINK_PERIOD_MS) < BLINK_ON_MS
@@ -100,6 +111,7 @@ object HandGuidanceEvaluator {
             blinkOn = blinkOn,
             aligned = false,
             status = "approaching",
+            landmarks = handDet.landmarks,
         )
     }
 
@@ -172,6 +184,129 @@ class HandAlignmentDebouncer(
     }
 }
 
+class OneEuroScalarFilter(
+    private val minCutoff: Double = 1.6,
+    private val beta: Double = 0.08,
+    private val dCutoff: Double = 1.0,
+) {
+    private var prevValue: Double = Double.NaN
+    private var prevDeriv: Double = 0.0
+
+    fun reset() {
+        prevValue = Double.NaN
+        prevDeriv = 0.0
+    }
+
+    fun filter(value: Double, dtSec: Double): Double {
+        if (prevValue.isNaN() || dtSec <= 0.0) {
+            prevValue = value
+            prevDeriv = 0.0
+            return value
+        }
+        val rawDeriv = (value - prevValue) / dtSec
+        val aD = alpha(dCutoff, dtSec)
+        val ed = aD * rawDeriv + (1.0 - aD) * prevDeriv
+        val cutoff = minCutoff + beta * abs(ed)
+        val a = alpha(cutoff, dtSec)
+        val filtered = a * value + (1.0 - a) * prevValue
+        prevValue = filtered
+        prevDeriv = ed
+        return filtered
+    }
+
+    private fun alpha(cutoff: Double, dtSec: Double): Double {
+        val tau = 1.0 / (2.0 * PI * cutoff)
+        return 1.0 / (1.0 + tau / dtSec)
+    }
+}
+
+class HandLandmarkSmoother(
+    private val minCutoff: Double = 1.6,
+    private val beta: Double = 0.08,
+    private val dCutoff: Double = 1.0,
+    private val maxRelativeJump: Double = 0.14,
+    private val clampedJumpStep: Double = 0.055,
+    private val resetGapMs: Double = 500.0,
+) {
+    private var filtersX: Array<OneEuroScalarFilter>? = null
+    private var filtersY: Array<OneEuroScalarFilter>? = null
+    private var prevLandmarks: List<Landmark2D>? = null
+    private var lastTimestampMs: Double = Double.NEGATIVE_INFINITY
+
+    fun reset() {
+        filtersX = null
+        filtersY = null
+        prevLandmarks = null
+        lastTimestampMs = Double.NEGATIVE_INFINITY
+    }
+
+    fun smooth(raw: List<Landmark2D>, timestampMs: Double): List<Landmark2D> {
+        if (raw.isEmpty()) return emptyList()
+        val prev = prevLandmarks
+        val dtMs = timestampMs - lastTimestampMs
+        if (prev == null || prev.size != raw.size || dtMs <= 0.0 || dtMs > resetGapMs) {
+            filtersX = Array(raw.size) { OneEuroScalarFilter(minCutoff, beta, dCutoff) }
+            filtersY = Array(raw.size) { OneEuroScalarFilter(minCutoff, beta, dCutoff) }
+            val out = raw.mapIndexed { idx, p ->
+                val cx = p.x.coerceIn(0.0, 1.0)
+                val cy = p.y.coerceIn(0.0, 1.0)
+                Landmark2D(
+                    filtersX!![idx].filter(cx, 0.0),
+                    filtersY!![idx].filter(cy, 0.0),
+                )
+            }
+            prevLandmarks = out
+            lastTimestampMs = timestampMs
+            return out
+        }
+
+        val dtSec = (dtMs / 1000.0).coerceIn(1e-3, 0.5)
+        // Estimate overall hand translation using wrist + MCP joints (0, 5, 9, 13, 17) when available.
+        val anchorIndices = if (raw.size >= 18) intArrayOf(0, 5, 9, 13, 17) else intArrayOf(0)
+        var bulkDx = 0.0
+        var bulkDy = 0.0
+        for (idx in anchorIndices) {
+            bulkDx += raw[idx].x - prev[idx].x
+            bulkDy += raw[idx].y - prev[idx].y
+        }
+        bulkDx /= anchorIndices.size
+        bulkDy /= anchorIndices.size
+
+        val fx = filtersX!!
+        val fy = filtersY!!
+        val out = ArrayList<Landmark2D>(raw.size)
+        for (i in raw.indices) {
+            val rx = raw[i].x.coerceIn(0.0, 1.0)
+            val ry = raw[i].y.coerceIn(0.0, 1.0)
+            val expectedX = prev[i].x + bulkDx
+            val expectedY = prev[i].y + bulkDy
+            val relDx = rx - expectedX
+            val relDy = ry - expectedY
+            val relDist = hypot(relDx, relDy)
+            val clampedX: Double
+            val clampedY: Double
+            if (relDist > maxRelativeJump) {
+                // Suppress single-frame occluded finger spike by limiting step relative to hand motion.
+                val scale = clampedJumpStep / relDist
+                clampedX = (expectedX + relDx * scale).coerceIn(0.0, 1.0)
+                clampedY = (expectedY + relDy * scale).coerceIn(0.0, 1.0)
+            } else {
+                clampedX = rx
+                clampedY = ry
+            }
+            out.add(
+                Landmark2D(
+                    fx[i].filter(clampedX, dtSec).coerceIn(0.0, 1.0),
+                    fy[i].filter(clampedY, dtSec).coerceIn(0.0, 1.0),
+                ),
+            )
+        }
+        prevLandmarks = out
+        lastTimestampMs = timestampMs
+        return out
+    }
+}
+
 class HandLockTracker(
     private val missGraceMs: Double = 220.0,
     private val occlusionGraceMs: Double = 360.0,
@@ -180,11 +315,13 @@ class HandLockTracker(
     private var lockedHand: HandDetection? = null
     private var lastSeenMs: Double = Double.NEGATIVE_INFINITY
     private var lastNearTarget: Boolean = false
+    private val landmarkSmoother = HandLandmarkSmoother()
 
     fun reset() {
         lockedHand = null
         lastSeenMs = Double.NEGATIVE_INFINITY
         lastNearTarget = false
+        landmarkSmoother.reset()
     }
 
     fun current(timestampMs: Double): HandDetection? {
@@ -238,10 +375,18 @@ class HandLockTracker(
             candidates.maxByOrNull { it.box.area }!!
         }
 
-        lockedHand = chosen
+        val smoothedChosen = if (chosen.landmarks.isNotEmpty()) {
+            if (prev != null && prev.handedness.isNotEmpty() && chosen.handedness.isNotEmpty() && prev.handedness != chosen.handedness) {
+                landmarkSmoother.reset()
+            }
+            chosen.copy(landmarks = landmarkSmoother.smooth(chosen.landmarks, timestampMs))
+        } else {
+            chosen
+        }
+        lockedHand = smoothedChosen
         lastSeenMs = timestampMs
-        lastNearTarget = isNearTarget(chosen, preferredTarget)
-        return chosen
+        lastNearTarget = isNearTarget(smoothedChosen, preferredTarget)
+        return smoothedChosen
     }
 
     private fun isNearTarget(hand: HandDetection, target: Box?): Boolean {
@@ -285,7 +430,10 @@ class MediaPipeHandTracker(context: Context) {
     var forwardLeadOffset: Double = 0.04
     private val fingerFrontIndices = intArrayOf(3, 4, 7, 8, 11, 12, 15, 16, 19, 20)
     private val tipAnchorIndices = intArrayOf(4, 8, 12)
+    private val appContext: Context = context.applicationContext
     private var landmarker: HandLandmarker? = null
+    var activeDelegate: String = "NONE"
+        private set
     private var lastVideoMs = 0L
     private var workBitmap: Bitmap? = null
     private var workCanvas: Canvas? = null
@@ -294,18 +442,31 @@ class MediaPipeHandTracker(context: Context) {
     private val dstRect = RectF()
 
     init {
-        val base = BaseOptions.builder()
-            .setModelAssetPath("hand_landmarker.task")
-            .build()
-        val options = HandLandmarker.HandLandmarkerOptions.builder()
-            .setBaseOptions(base)
-            .setRunningMode(RunningMode.VIDEO)
-            .setNumHands(2)
-            .setMinHandDetectionConfidence(0.25f)
-            .setMinHandPresenceConfidence(0.25f)
-            .setMinTrackingConfidence(0.25f)
-            .build()
-        landmarker = HandLandmarker.createFromOptions(context.applicationContext, options)
+        landmarker = createLandmarker(appContext, Delegate.GPU) ?: createLandmarker(appContext, Delegate.CPU)
+    }
+
+    private fun createLandmarker(appCtx: Context, delegate: Delegate): HandLandmarker? {
+        return try {
+            val base = BaseOptions.builder()
+                .setModelAssetPath("hand_landmarker.task")
+                .setDelegate(delegate)
+                .build()
+            val options = HandLandmarker.HandLandmarkerOptions.builder()
+                .setBaseOptions(base)
+                .setRunningMode(RunningMode.VIDEO)
+                .setNumHands(1)
+                .setMinHandDetectionConfidence(0.25f)
+                .setMinHandPresenceConfidence(0.25f)
+                .setMinTrackingConfidence(0.25f)
+                .build()
+            HandLandmarker.createFromOptions(appCtx, options).also {
+                activeDelegate = delegate.name
+                Log.i("PointGuideHand", "HandLandmarker initialized (delegate=${delegate.name}, numHands=1)")
+            }
+        } catch (t: Throwable) {
+            Log.w("PointGuideHand", "HandLandmarker init failed on ${delegate.name}, falling back", t)
+            null
+        }
     }
 
     fun detect(bitmap: Bitmap, timestampMs: Long, preferredTarget: Box?): HandDetection? {
@@ -338,7 +499,11 @@ class MediaPipeHandTracker(context: Context) {
             val mpImage = BitmapImageBuilder(bmp).build()
             lm.detectForVideo(mpImage, ts)
         } catch (t: Throwable) {
-            Log.w("PointGuideHand", "HandLandmarker detectForVideo failed", t)
+            Log.w("PointGuideHand", "HandLandmarker detectForVideo failed on $activeDelegate", t)
+            if (activeDelegate == Delegate.GPU.name) {
+                runCatching { landmarker?.close() }
+                landmarker = createLandmarker(appContext, Delegate.CPU)
+            }
             return emptyList()
         }
         val hands = result.landmarks()
@@ -348,18 +513,26 @@ class MediaPipeHandTracker(context: Context) {
         for (i in hands.indices) {
             val pts = hands[i]
             if (pts.size < 21) continue
+            val landmarks = ArrayList<Landmark2D>(21)
+            for (k in 0 until 21) {
+                val p = pts[k]
+                landmarks.add(
+                    Landmark2D(
+                        layout.unmapX(p.x().toDouble()),
+                        layout.unmapY(p.y().toDouble()),
+                    ),
+                )
+            }
             var minX = 1.0
             var minY = 1.0
             var maxX = 0.0
             var maxY = 0.0
             for (idx in fingerFrontIndices) {
-                val p = pts[idx]
-                val x = layout.unmapX(p.x().toDouble())
-                val y = layout.unmapY(p.y().toDouble())
-                minX = min(minX, x)
-                minY = min(minY, y)
-                maxX = max(maxX, x)
-                maxY = max(maxY, y)
+                val lp = landmarks[idx]
+                minX = min(minX, lp.x)
+                minY = min(minY, lp.y)
+                maxX = max(maxX, lp.x)
+                maxY = max(maxY, lp.y)
             }
             val margin = 0.025
             val box = Box(
@@ -372,8 +545,8 @@ class MediaPipeHandTracker(context: Context) {
             var sumX = 0.0
             var sumY = 0.0
             for (idx in tipAnchorIndices) {
-                sumX += layout.unmapX(pts[idx].x().toDouble())
-                sumY += layout.unmapY(pts[idx].y().toDouble())
+                sumX += landmarks[idx].x
+                sumY += landmarks[idx].y
             }
             val (tipX, tipY) = HandGuidanceEvaluator.computeLeadAnchor(
                 rawX = sumX / tipAnchorIndices.size,
@@ -386,7 +559,7 @@ class MediaPipeHandTracker(context: Context) {
             val cat = if (i < handed.size && handed[i].isNotEmpty()) handed[i][0] else null
             val score = cat?.score()?.toDouble() ?: 0.9
             val handedName = cat?.categoryName().orEmpty()
-            candidates.add(HandDetection(box, tipX, tipY, score, handedName))
+            candidates.add(HandDetection(box, tipX, tipY, score, handedName, landmarks))
         }
         return candidates
     }

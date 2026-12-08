@@ -12,6 +12,7 @@
 #include <mutex>
 #include <vector>
 
+#include "cpu.h"
 #include "net.h"
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "PointGuideNative", __VA_ARGS__)
@@ -188,10 +189,21 @@ Java_com_pointguide_android_NativeEngine_nativeInit(
         return JNI_FALSE;
     }
 
-    (void)useVulkan;
+    ncnn::set_cpu_powersave(2); // prefer big cores on mobile SoCs
     ncnn::Option opt;
-    opt.num_threads = 2;
+    opt.num_threads = std::min(4, std::max(2, ncnn::get_big_cpu_count()));
+    bool vulkanActive = false;
+#if NCNN_VULKAN
+    if (useVulkan && ncnn::get_gpu_count() > 0) {
+        opt.use_vulkan_compute = true;
+        vulkanActive = true;
+    } else {
+        opt.use_vulkan_compute = false;
+    }
+#else
+    (void)useVulkan;
     opt.use_vulkan_compute = false;
+#endif
     opt.use_fp16_packed = true;
     opt.use_fp16_storage = true;
     opt.use_fp16_arithmetic = true;
@@ -206,7 +218,11 @@ Java_com_pointguide_android_NativeEngine_nativeInit(
         return JNI_FALSE;
     }
     g_netReady = true;
-    LOGI("YOLOv8n NCNN initialized (CPU ARM64 FP16, threads=%d)", opt.num_threads);
+    if (vulkanActive) {
+        LOGI("YOLOv8n NCNN initialized (Vulkan GPU FP16)");
+    } else {
+        LOGI("YOLOv8n NCNN initialized (CPU ARM64 FP16 big-core, threads=%d, NCNN_VULKAN=0)", opt.num_threads);
+    }
     return JNI_TRUE;
 }
 
@@ -537,7 +553,36 @@ Java_com_pointguide_android_NativeEngine_nativeAppearanceMatches(
 
     float ncc = dotVec(tmpl, g_track.refTmpl);
     float hcorr = dotVec(hist, g_track.refHist);
-    return (ncc >= 0.65f && hcorr >= 0.60f) ? JNI_TRUE : JNI_FALSE;
+    return (hcorr >= 0.42f || (ncc >= 0.42f && hcorr >= 0.25f)) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jfloat JNICALL
+Java_com_pointguide_android_NativeEngine_nativeAppearanceScore(
+    JNIEnv* env, jobject /*thiz*/, jbyteArray rgbaArray, jint width, jint height,
+    jfloat x1, jfloat y1, jfloat x2, jfloat y2
+) {
+    if (!rgbaArray || width <= 0 || height <= 0) return 0.0f;
+    std::lock_guard<std::mutex> lock(g_trackMutex);
+    if (!g_track.hasRef) return 0.5f;
+
+    jbyte* rgbaPtr = env->GetByteArrayElements(rgbaArray, nullptr);
+    if (!rgbaPtr) return 0.0f;
+    const auto* rgba = reinterpret_cast<const uint8_t*>(rgbaPtr);
+
+    int gw = std::min(width, 160);
+    int gh = std::max(2, (height * gw) / width);
+    std::vector<uint8_t> gray;
+    buildGrayFrame(rgba, width, height, gw, gh, gray);
+
+    std::vector<float> tmpl, hist;
+    bool ok = extractNormalizedPatch(gray, gw, gh, x1, y1, x2, y2, tmpl) &&
+              extractChromaHist(rgba, width, height, x1, y1, x2, y2, hist);
+    env->ReleaseByteArrayElements(rgbaArray, rgbaPtr, JNI_ABORT);
+    if (!ok) return 0.0f;
+
+    float ncc = std::max(0.0f, dotVec(tmpl, g_track.refTmpl));
+    float hcorr = std::max(0.0f, dotVec(hist, g_track.refHist));
+    return std::clamp(0.72f * hcorr + 0.28f * ncc, 0.0f, 1.0f);
 }
 
 JNIEXPORT void JNICALL

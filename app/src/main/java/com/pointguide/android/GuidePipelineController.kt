@@ -221,7 +221,8 @@ class GuidePipelineController(
             val bmp = acquireBitmap(frame.width, frame.height)
             bmp.copyPixelsFromBuffer(ByteBuffer.wrap(frame.data))
 
-            val stride = max(5, config.detectionStride)
+            val baseStride = max(5, config.detectionStride)
+            val stride = if (locker.isLost()) max(3, baseStride / 2) else baseStride
             val infer = !locker.isManualLocked() && (frameCounter % stride) == 0
 
             val handDet: HandDetection? = if (config.handGuidance) {

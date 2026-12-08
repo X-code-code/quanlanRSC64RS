@@ -2,12 +2,14 @@ package com.pointguide.android
 
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.min
 
 interface FrameTrackerBackend<F> {
     fun start(frame: F, box: Box)
     fun update(frame: F): Box?
     fun captureReference(frame: F, box: Box) {}
     fun appearanceMatches(frame: F, candidate: Box): Boolean = true
+    fun appearanceScore(frame: F, candidate: Box): Double = if (appearanceMatches(frame, candidate)) 0.75 else 0.25
 }
 
 class TargetLocker<F>(
@@ -30,6 +32,7 @@ class TargetLocker<F>(
     private var recoveryCount: Int = 0
     private var recoveryMs: Double = Double.NEGATIVE_INFINITY
     private var lostSinceMs: Double? = null
+    private var lastRefRefreshMs: Double = Double.NEGATIVE_INFINITY
     var singleClassFilter: Boolean = false
     var equivalentLabels: Set<String> = emptySet()
 
@@ -42,6 +45,8 @@ class TargetLocker<F>(
     fun isLocked(): Boolean = anchor != null
 
     fun isManualLocked(): Boolean = anchor != null && manual
+
+    fun isLost(): Boolean = anchor != null && lostSinceMs != null
 
     fun reset() {
         tracker = null
@@ -57,6 +62,7 @@ class TargetLocker<F>(
         lastManualTrackMs = Double.NEGATIVE_INFINITY
         referenceArea = null
         lostSinceMs = null
+        lastRefRefreshMs = Double.NEGATIVE_INFINITY
         clearRecovery()
     }
 
@@ -89,8 +95,10 @@ class TargetLocker<F>(
             refTracker.captureReference(frame, box)
             tracker = null
             referenceHolder = refTracker
+            lastRefRefreshMs = nowMs
         } else {
             referenceHolder = null
+            lastRefRefreshMs = Double.NEGATIVE_INFINITY
         }
         clearRecovery()
     }
@@ -99,32 +107,76 @@ class TargetLocker<F>(
 
     private fun recover(frame: F?, candidates: List<Detection>, nowMs: Double): TargetResult? {
         val refArea = referenceArea ?: return null
-        val sameClass = candidates.filter { labelsCompatible(it.label, label) }
-        if (frame == null || sameClass.size != 1 || nowMs - lastDetectionMs > 8000.0) {
+        val refAnchor = anchor ?: return null
+        if (frame == null) {
             clearRecovery()
             return null
         }
-        val cand = sameClass[0]
-        val areaRatio = cand.box.area / refArea
-        val minConf = if (singleClassFilter) 0.22 else 0.30
-        if (cand.confidence < minConf || areaRatio < 0.25 || areaRatio > 3.0) {
+        val minConf = if (singleClassFilter) 0.20 else 0.24
+        val sameClass = candidates.filter { cand ->
+            val areaRatio = cand.box.area / max(refArea, 1e-9)
+            labelsCompatible(cand.label, label) &&
+                cand.confidence >= minConf &&
+                areaRatio in 0.18..4.5
+        }
+        if (sameClass.isEmpty()) {
             clearRecovery()
             return null
         }
+
         val holder = referenceHolder
-        if (holder != null && !holder.appearanceMatches(frame, cand.box)) {
-            clearRecovery()
-            return null
+        data class ScoredCandidate(
+            val det: Detection,
+            val appScore: Double,
+            val dist: Double,
+            val totalScore: Double,
+        )
+
+        val scored = sameClass.map { cand ->
+            val appScore = holder?.appearanceScore(frame, cand.box)?.coerceIn(0.0, 1.0) ?: 0.5
+            val dist = hypot(refAnchor.centerX - cand.box.centerX, refAnchor.centerY - cand.box.centerY)
+            val areaRatio = cand.box.area / max(refArea, 1e-9)
+            val sizeSim = min(areaRatio, 1.0 / max(areaRatio, 1e-9))
+            val total = 0.55 * appScore + 0.25 * (1.0 - min(1.0, dist)) + 0.12 * sizeSim + 0.08 * cand.confidence
+            ScoredCandidate(cand, appScore, dist, total)
+        }.sortedByDescending { it.totalScore }
+
+        val best = scored[0]
+        if (sameClass.size > 1) {
+            // Multiple same-class objects visible: require appearance or proximity evidence so we pick the right one.
+            val strongEnough = best.appScore >= 0.35 || best.dist <= 0.22
+            if (!strongEnough) {
+                clearRecovery()
+                return null
+            }
+        } else {
+            // Sole returning same-class object: tolerate viewpoint/angle change; only reject weak + totally mismatched.
+            if (best.appScore < 0.15 && best.det.confidence < 0.35 && best.dist > 0.25) {
+                clearRecovery()
+                return null
+            }
         }
+
+        val cand = best.det
         val prev = recoveryBox
-        val consistent = prev != null && nowMs - recoveryMs <= 700.0 && (
-            prev.iou(cand.box) >= 0.5 ||
-                hypot(prev.centerX - cand.box.centerX, prev.centerY - cand.box.centerY) <= 0.04
+        val consistent = prev != null && nowMs - recoveryMs <= 1400.0 && (
+            prev.iou(cand.box) >= 0.25 ||
+                hypot(prev.centerX - cand.box.centerX, prev.centerY - cand.box.centerY) <= 0.14
             )
         recoveryCount = if (consistent) recoveryCount + 1 else 1
         recoveryBox = cand.box
         recoveryMs = nowMs
-        if (recoveryCount < 3) return null
+
+        val instantLock = sameClass.size == 1 &&
+            cand.confidence >= 0.42 &&
+            (best.appScore >= 0.35 || best.dist <= 0.25)
+        val requiredCount = when {
+            instantLock -> 1
+            cand.confidence >= 0.30 || best.dist <= 0.20 -> 2
+            else -> 3
+        }
+        if (recoveryCount < requiredCount) return null
+
         lock(frame, cand.box, nowMs, cand.label, manual = false)
         return TargetResult("tracking", cand.box, cand.label, cand.confidence, "model_reacquired")
     }
@@ -178,18 +230,20 @@ class TargetLocker<F>(
         var bestScore = Double.NEGATIVE_INFINITY
         var bestCand: Detection? = null
 
-        for (cand in candidates) {
-            val overlap = reference.iou(cand.box)
-            val dist = hypot(reference.centerX - cand.box.centerX, reference.centerY - cand.box.centerY)
-            val ratio = cand.box.area / max(reference.area, 1e-9)
-            if (ratio in 0.30..3.2 && (overlap >= 0.10 || dist <= 0.08)) {
-                if (!labelsCompatible(cand.label, label)) {
-                    continue
-                }
-                val score = overlap - dist
-                if (score > bestScore) {
-                    bestScore = score
-                    bestCand = cand
+        if (lostSinceMs == null) {
+            for (cand in candidates) {
+                val overlap = reference.iou(cand.box)
+                val dist = hypot(reference.centerX - cand.box.centerX, reference.centerY - cand.box.centerY)
+                val ratio = cand.box.area / max(reference.area, 1e-9)
+                if (ratio in 0.22..4.0 && (overlap >= 0.08 || dist <= 0.18)) {
+                    if (!labelsCompatible(cand.label, label)) {
+                        continue
+                    }
+                    val score = overlap - dist
+                    if (score > bestScore) {
+                        bestScore = score
+                        bestCand = cand
+                    }
                 }
             }
         }
@@ -200,7 +254,15 @@ class TargetLocker<F>(
             anchor = bestCand.box
             label = bestCand.label
             lastDetectionMs = nowMs
-            if (frame != null) lastFrame = frame
+            if (frame != null) {
+                lastFrame = frame
+                if (bestCand.confidence >= 0.35 && nowMs - lastRefRefreshMs >= 1000.0) {
+                    val holder = referenceHolder ?: trackerFactory().also { referenceHolder = it }
+                    holder.captureReference(frame, bestCand.box)
+                    referenceArea = bestCand.box.area
+                    lastRefRefreshMs = nowMs
+                }
+            }
             tracker = null
             return TargetResult("tracking", bestCand.box, label, bestCand.confidence, "model")
         }

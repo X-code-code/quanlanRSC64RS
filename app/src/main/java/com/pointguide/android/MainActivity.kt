@@ -150,7 +150,7 @@ class MainActivity : Activity(), FrameSink, QuanlanStimulatorClient.Listener {
         importedConfig = loadPersistedImportedConfig()
         val savedPresetKey = prefs.getString(KEY_SELECTED_PRESET, null)
 
-        val initOk = NativeEngine.nativeInit(assets, useVulkan = false)
+        val initOk = NativeEngine.nativeInit(assets, useVulkan = true)
         val initialPair = resolveInitialConfig(savedPresetKey)
         activePresetKey = initialPair.first
         config = initialPair.second.copy(handGuidance = handGuidance)
