@@ -1,7 +1,7 @@
 <resources>
     <style name="Theme.PointGuide" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#11161A</item>
-        <item name="android:statusBarColor">#11161A</item>
-        <item name="android:navigationBarColor">#000000</item>
+        <item name="android:windowBackground">#0E1318</item>
+        <item name="android:statusBarColor">#0E1318</item>
+        <item name="android:navigationBarColor">#0E1318</item>
     </style>
 </resources>

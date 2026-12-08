@@ -27,9 +27,10 @@ import android.view.WindowManager
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
-import android.widget.LinearLayout
+import android.widget.FrameLayout
 import android.widget.Spinner
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import java.io.File
@@ -41,17 +42,13 @@ class MainActivity : Activity(), FrameSink, QuanlanStimulatorClient.Listener {
     private lateinit var presetSpinner: Spinner
     private lateinit var btnTarget: Button
     private lateinit var btnStart: Button
-    private lateinit var btnRoi: Button
-    private lateinit var btnClear: Button
     private lateinit var btnDiag: Button
     private lateinit var btnHand: Button
-    private lateinit var btnFullscreen: Button
     private lateinit var btnStim: Button
     private lateinit var btnImport: Button
     private lateinit var btnGlassesMode: Button
     private lateinit var btnLead: Button
-    private lateinit var topControls: LinearLayout
-    private lateinit var statusText: TextView
+    private lateinit var stimStatusDot: View
     private lateinit var stimStatusText: TextView
     private lateinit var guideHeader: TextView
     private lateinit var previewView: OverlayPreviewView
@@ -68,10 +65,10 @@ class MainActivity : Activity(), FrameSink, QuanlanStimulatorClient.Listener {
 
     private var presentation: PhosphenePresentation? = null
     private var running = false
-    private var fullscreen = false
     private var useGlassesCamera = true
     private var handGuidance = true
     private var stimEnabled = false
+    private var stimConnected = false
     private var glassesPresentationMode = false
     private var stimSummary = "刺激器未启动"
     private var glassesDisplayName: String? = null
@@ -87,15 +84,15 @@ class MainActivity : Activity(), FrameSink, QuanlanStimulatorClient.Listener {
     private val leadOffsetSteps = listOf(0.0, 0.02, 0.04, 0.06, 0.08, 0.10)
 
     private val presetFiles = listOf(
-        "16 点 (8×2)" to "epilepsy_16_8x2.json",
-        "50 点" to "simulation_50.json",
+        "16 点" to "epilepsy_16_8x2.json",
         "36 点" to "simulation.json",
+        "50 点" to "simulation_50.json",
     )
 
     private val usbReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action == UsbManager.ACTION_USB_DEVICE_ATTACHED && !running && hasAnyGlassesCamera()) {
-                statusText.text = "检测到眼镜/USB摄像头接入，点击“开始”即可采集"
+                showHint("检测到眼镜/USB摄像头接入")
             } else if (intent.action == UsbManager.ACTION_USB_DEVICE_DETACHED && useGlassesCamera && running) {
                 val detached = IntentCompat.getParcelableExtra(intent, UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
                 val eye = eyeSource.deviceName
@@ -129,21 +126,19 @@ class MainActivity : Activity(), FrameSink, QuanlanStimulatorClient.Listener {
         presetSpinner = findViewById(R.id.preset_spinner)
         btnTarget = findViewById(R.id.btn_target)
         btnStart = findViewById(R.id.btn_start)
-        btnRoi = findViewById(R.id.btn_roi)
-        btnClear = findViewById(R.id.btn_clear)
         btnDiag = findViewById(R.id.btn_diag)
         btnHand = findViewById(R.id.btn_hand)
-        btnFullscreen = findViewById(R.id.btn_fullscreen)
         btnStim = findViewById(R.id.btn_stim)
         btnImport = findViewById(R.id.btn_import)
         btnGlassesMode = findViewById(R.id.btn_glasses_mode)
         btnLead = findViewById(R.id.btn_lead)
-        topControls = findViewById(R.id.top_controls)
-        statusText = findViewById(R.id.status_text)
+        stimStatusDot = findViewById(R.id.stim_status_dot)
         stimStatusText = findViewById(R.id.stim_status_text)
         guideHeader = findViewById(R.id.guide_header)
         previewView = findViewById(R.id.preview_view)
         phospheneView = findViewById(R.id.phosphene_view)
+        findViewById<FrameLayout>(R.id.preview_card).clipToOutline = true
+        findViewById<FrameLayout>(R.id.phosphene_card).clipToOutline = true
 
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         handLeadOffset = prefs.getFloat(KEY_HAND_LEAD_OFFSET, 0.04f).toDouble().coerceIn(0.0, 0.15)
@@ -156,6 +151,7 @@ class MainActivity : Activity(), FrameSink, QuanlanStimulatorClient.Listener {
         config = initialPair.second.copy(handGuidance = handGuidance)
         renderer = PhospheneRenderer(config)
         phospheneView.bind(config, renderer)
+        guideHeader.text = "${config.points.size} POINTS | OFF"
         controller = GuidePipelineController(this, config, ::renderSnapshot).also {
             it.setHandLeadOffset(handLeadOffset)
         }
@@ -185,13 +181,14 @@ class MainActivity : Activity(), FrameSink, QuanlanStimulatorClient.Listener {
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
 
-        val hasGlassesCam = hasAnyGlassesCamera()
-        statusText.text = if (!initOk) {
-            "NCNN 模型加载失败！"
-        } else if (hasGlassesCam) {
-            "模型就绪 · 已识别眼镜摄像头（点击“开始”）"
-        } else {
-            "模型就绪 · 未检测到眼镜摄像头，可切换“手机后置”测试"
+        if (!initOk) {
+            showHint("NCNN 模型加载失败！")
+        }
+    }
+
+    private fun showHint(message: String) {
+        if (message.isNotBlank()) {
+            Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -225,7 +222,7 @@ class MainActivity : Activity(), FrameSink, QuanlanStimulatorClient.Listener {
     private fun rebuildPresetEntries() {
         presetEntries = presetFiles.toMutableList()
         importedConfig?.let { cfg ->
-            val label = "导入: ${cfg.name.ifBlank { "自定义" }}"
+            val label = "${cfg.points.size} 点"
             presetEntries.add(label to PRESET_KEY_IMPORTED)
         }
         if (::presetAdapter.isInitialized) {
@@ -285,14 +282,16 @@ class MainActivity : Activity(), FrameSink, QuanlanStimulatorClient.Listener {
 
     private fun setupSpinners() {
         val sources = listOf("眼镜相机", "手机后置")
-        sourceSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, sources)
+        sourceSpinner.adapter = ArrayAdapter(this, R.layout.item_spinner_selected, sources).apply {
+            setDropDownViewResource(R.layout.item_spinner_dropdown)
+        }
         sourceSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
                 val wantGlasses = (pos == 0)
                 if (wantGlasses != useGlassesCamera) {
                     useGlassesCamera = wantGlasses
                     if (running) {
-                        stopCapture("切换摄像头…")
+                        stopCapture()
                         startCapture()
                     }
                 }
@@ -303,9 +302,11 @@ class MainActivity : Activity(), FrameSink, QuanlanStimulatorClient.Listener {
         rebuildPresetEntries()
         presetAdapter = ArrayAdapter(
             this,
-            android.R.layout.simple_spinner_dropdown_item,
+            R.layout.item_spinner_selected,
             presetEntries.map { it.first }.toMutableList(),
-        )
+        ).apply {
+            setDropDownViewResource(R.layout.item_spinner_dropdown)
+        }
         presetSpinner.adapter = presetAdapter
         val initialPresetIdx = presetEntries.indexOfFirst { it.second == activePresetKey }.coerceAtLeast(0)
         presetSpinner.setSelection(initialPresetIdx, false)
@@ -336,8 +337,8 @@ class MainActivity : Activity(), FrameSink, QuanlanStimulatorClient.Listener {
         latestDetections = emptyList()
         latestLocked = false
         btnTarget.isEnabled = false
-        btnTarget.alpha = if (runningNow) 0.65f else 0.5f
-        setButtonTint(btnTarget, "#1C252C")
+        btnTarget.alpha = if (runningNow) 0.7f else 0.55f
+        setButtonTint(btnTarget, "#1A232C")
         btnTarget.text = if (runningNow) "搜索目标中…" else "启动后选目标"
     }
 
@@ -347,8 +348,8 @@ class MainActivity : Activity(), FrameSink, QuanlanStimulatorClient.Listener {
         latestLocked = isTracking
         if (!isTracking && s.detections.isEmpty()) {
             btnTarget.isEnabled = false
-            btnTarget.alpha = 0.65f
-            setButtonTint(btnTarget, "#1C252C")
+            btnTarget.alpha = 0.7f
+            setButtonTint(btnTarget, "#1A232C")
             btnTarget.text = "搜索目标中…"
             return
         }
@@ -356,10 +357,10 @@ class MainActivity : Activity(), FrameSink, QuanlanStimulatorClient.Listener {
         btnTarget.alpha = 1.0f
         if (isTracking) {
             val lockedName = if (s.target.label.isNotEmpty()) CocoClasses.display(s.target.label) else "目标"
-            setButtonTint(btnTarget, "#2E6A52")
+            setButtonTint(btnTarget, "#255E49")
             btnTarget.text = "已锁定: $lockedName ▾"
         } else {
-            setButtonTint(btnTarget, "#1C252C")
+            setButtonTint(btnTarget, "#1A232C")
             btnTarget.text = "选择目标 (${s.detections.size}) ▾"
         }
     }
@@ -383,13 +384,11 @@ class MainActivity : Activity(), FrameSink, QuanlanStimulatorClient.Listener {
                 if (which < frozenDets.size) {
                     val det = frozenDets[which]
                     controller.selectDetection(det)
-                    statusText.text = "已锁定：${CocoClasses.display(det.label)}"
                 } else if (wasLocked) {
                     controller.clearSelection()
                     phospheneView.updateGuide(GuideResult())
                     presentation?.updateGuide(GuideResult())
                     stimulatorClient.stopStimulation()
-                    statusText.text = "已清除锁定目标"
                 }
             }
             .setNegativeButton("关闭", null)
@@ -398,46 +397,20 @@ class MainActivity : Activity(), FrameSink, QuanlanStimulatorClient.Listener {
 
     private fun setupButtons() {
         btnStart.setOnClickListener {
-            if (running) stopCapture("已停止采集") else startCapture()
-        }
-
-        btnRoi.setOnClickListener {
-            val next = !previewView.roiMode
-            previewView.roiMode = next
-            setButtonTint(btnRoi, if (next) "#2E6A52" else "#26323B")
-            statusText.text = if (next) "框选模式：在画面上拖动框选目标" else "点击黄色候选框即可锁定目标"
-        }
-
-        btnClear.setOnClickListener {
-            controller.clearSelection()
-            previewView.roiMode = false
-            setButtonTint(btnRoi, "#26323B")
-            phospheneView.updateGuide(GuideResult())
-            presentation?.updateGuide(GuideResult())
-            stimulatorClient.stopStimulation()
-            statusText.text = "已清除锁定目标"
+            if (running) stopCapture() else startCapture()
         }
 
         btnDiag.setOnClickListener {
             val next = !phospheneView.showDiagnosticLayout
             phospheneView.showDiagnosticLayout = next
             presentation?.setDiagnosticLayout(next)
-            setButtonTint(btnDiag, if (next) "#2E6A52" else "#26323B")
+            setButtonTint(btnDiag, if (next) "#255E49" else "#222D38")
         }
 
         btnHand.setOnClickListener {
             handGuidance = !handGuidance
             controller.setHandGuidance(handGuidance)
             updateHandButtonUi()
-            statusText.text = if (handGuidance) "已开启手部闪烁引导（MediaPipe Hands）" else "已关闭手部引导（仅单点目标）"
-        }
-
-        btnFullscreen.setOnClickListener {
-            toggleFullscreen(true)
-        }
-
-        phospheneView.setOnClickListener {
-            if (fullscreen) toggleFullscreen(false)
         }
 
         btnStim.setOnClickListener {
@@ -445,9 +418,11 @@ class MainActivity : Activity(), FrameSink, QuanlanStimulatorClient.Listener {
             if (stimEnabled) {
                 stimulatorClient.start()
             } else {
+                stimConnected = false
                 stimulatorClient.stop()
             }
             updateStimButtonUi()
+            updateStimStatusLine()
         }
 
         btnImport.setOnClickListener {
@@ -463,11 +438,6 @@ class MainActivity : Activity(), FrameSink, QuanlanStimulatorClient.Listener {
             glassesPresentationMode = !glassesPresentationMode
             updateGlassesModeUi()
             syncPresentationDisplay()
-            statusText.text = if (glassesPresentationMode) {
-                "眼镜副屏：纯黑光点模式（手机保留控制预览）"
-            } else {
-                "眼镜副屏：镜像模式（眼镜同步显示手机画面）"
-            }
         }
 
         btnLead.setOnClickListener {
@@ -480,19 +450,10 @@ class MainActivity : Activity(), FrameSink, QuanlanStimulatorClient.Listener {
                 .putFloat(KEY_HAND_LEAD_OFFSET, handLeadOffset.toFloat())
                 .apply()
             updateLeadButtonUi()
-            statusText.text = "手部前伸偏移已调整为 ${(handLeadOffset * 100).roundToInt()}%"
         }
 
         previewView.onDetectionTapped = { det ->
             controller.selectDetection(det)
-            statusText.text = "已锁定：${CocoClasses.display(det.label)}"
-        }
-
-        previewView.onRoiSelected = { box ->
-            controller.selectManualBox(box)
-            previewView.roiMode = false
-            setButtonTint(btnRoi, "#26323B")
-            statusText.text = "已框选锁定目标，正在跟踪…"
         }
     }
 
@@ -513,9 +474,9 @@ class MainActivity : Activity(), FrameSink, QuanlanStimulatorClient.Listener {
                 val idx = presetEntries.indexOfFirst { it.second == PRESET_KEY_IMPORTED }
                 if (idx >= 0) presetSpinner.setSelection(idx, false)
                 applyNewConfig(imported)
-                statusText.text = "已导入并保存配置：${imported.name.ifBlank { "自定义" }} (${imported.points.size} 点)"
+                showHint("已导入配置：${imported.points.size} 点")
             }.onFailure { e ->
-                statusText.text = "导入配置失败：${e.message}"
+                showHint("导入配置失败：${e.message}")
             }
         }
     }
@@ -525,40 +486,35 @@ class MainActivity : Activity(), FrameSink, QuanlanStimulatorClient.Listener {
     }
 
     private fun updateHandButtonUi() {
-        setButtonTint(btnHand, if (handGuidance) "#2E6A52" else "#26323B")
+        setButtonTint(btnHand, if (handGuidance) "#255E49" else "#222D38")
         btnHand.text = if (handGuidance) "手导" else "手导关"
     }
 
     private fun updateLeadButtonUi() {
         val pct = (handLeadOffset * 100).roundToInt()
-        setButtonTint(btnLead, if (pct > 0) "#2E6A52" else "#26323B")
+        setButtonTint(btnLead, if (pct > 0) "#255E49" else "#222D38")
         btnLead.text = "前伸: ${pct}%"
     }
 
     private fun updateStimButtonUi() {
-        setButtonTint(btnStim, if (stimEnabled) "#2E6A52" else "#26323B")
+        setButtonTint(btnStim, if (stimEnabled) "#255E49" else "#222D38")
         btnStim.text = if (stimEnabled) "刺激器: 开" else "刺激器: 关"
     }
 
     private fun updateGlassesModeUi() {
-        setButtonTint(btnGlassesMode, if (glassesPresentationMode) "#2E6A52" else "#26323B")
+        setButtonTint(btnGlassesMode, if (glassesPresentationMode) "#255E49" else "#222D38")
         btnGlassesMode.text = if (glassesPresentationMode) "眼镜: 黑底" else "眼镜: 镜像"
     }
 
     private fun updateStimStatusLine() {
         val glassesText = glassesDisplayName?.let { "眼镜副屏: $it" } ?: "眼镜副屏: 未连接"
-        stimStatusText.text = "$stimSummary | $glassesText"
-    }
-
-    private fun toggleFullscreen(enter: Boolean) {
-        fullscreen = enter
-        val vis = if (enter) View.GONE else View.VISIBLE
-        topControls.visibility = vis
-        previewView.visibility = vis
-        guideHeader.visibility = vis
-        if (enter) {
-            statusText.text = "全屏黑底单点输出（轻触屏幕退出）"
+        stimStatusText.text = "$stimSummary  ·  $glassesText"
+        val dotColor = when {
+            stimConnected -> "#3BD188"
+            stimEnabled -> "#F0B94B"
+            else -> "#6E8291"
         }
+        stimStatusDot.backgroundTintList = ColorStateList.valueOf(Color.parseColor(dotColor))
     }
 
     private fun startCapture() {
@@ -569,7 +525,7 @@ class MainActivity : Activity(), FrameSink, QuanlanStimulatorClient.Listener {
         running = true
         resetTargetSpinner(runningNow = true)
         btnStart.text = "停止"
-        setButtonTint(btnStart, "#7D2C2C")
+        setButtonTint(btnStart, "#963434")
         val rot = when (displayRotation()) {
             Surface.ROTATION_90 -> 90
             Surface.ROTATION_180 -> 180
@@ -608,15 +564,17 @@ class MainActivity : Activity(), FrameSink, QuanlanStimulatorClient.Listener {
         if (Build.VERSION.SDK_INT >= 30) display?.rotation ?: Surface.ROTATION_0
         else windowManager.defaultDisplay.rotation
 
-    private fun stopCapture(reason: String) {
+    private fun stopCapture(reason: String? = null) {
         running = false
         eyeSource.stop()
         uvcSource.stop()
         phoneSource.stop()
         clearCaptureOutput()
         btnStart.text = "开始"
-        setButtonTint(btnStart, "#215B44")
-        statusText.text = reason
+        setButtonTint(btnStart, "#1F7A57")
+        if (!reason.isNullOrBlank()) {
+            showHint(reason)
+        }
     }
 
     private fun clearCaptureOutput() {
@@ -636,7 +594,7 @@ class MainActivity : Activity(), FrameSink, QuanlanStimulatorClient.Listener {
         if (requestCode == 1001 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
             startCapture()
         } else {
-            statusText.text = "需要授予摄像头权限才能启动采集"
+            showHint("需要授予摄像头权限才能启动采集")
         }
     }
 
@@ -645,7 +603,7 @@ class MainActivity : Activity(), FrameSink, QuanlanStimulatorClient.Listener {
     }
 
     override fun onStatus(message: String) {
-        runOnUiThread { statusText.text = message }
+        // Keep top bar clean; transient camera status does not clutter the layout.
     }
 
     override fun onError(message: String) {
@@ -654,6 +612,7 @@ class MainActivity : Activity(), FrameSink, QuanlanStimulatorClient.Listener {
 
     override fun onStimulatorStatus(connected: Boolean, summary: String) {
         runOnUiThread {
+            stimConnected = connected
             stimSummary = summary
             updateStimStatusLine()
         }
@@ -661,6 +620,7 @@ class MainActivity : Activity(), FrameSink, QuanlanStimulatorClient.Listener {
 
     override fun onStimulatorError(message: String) {
         runOnUiThread {
+            stimConnected = false
             stimSummary = message
             updateStimStatusLine()
         }
@@ -695,7 +655,7 @@ class MainActivity : Activity(), FrameSink, QuanlanStimulatorClient.Listener {
             stimulatorClient.updateActivePulses(pulses)
         }
 
-        var pt = s.guide.pointId ?: "OFF (${s.guide.reason})"
+        var pt = s.guide.pointId ?: "OFF"
         if (s.hand.box != null) {
             pt = when {
                 s.hand.aligned -> "$pt + 手部重合"
@@ -705,22 +665,13 @@ class MainActivity : Activity(), FrameSink, QuanlanStimulatorClient.Listener {
         }
         val fpsText = if (s.fps > 0.1) " | ${"%.1f".format(s.fps)} fps" else ""
         guideHeader.text = "${config.points.size} POINTS | $pt | ${"%.0f".format(s.processMs)} ms$fpsText"
-        val targetInfo = when (s.target.status) {
-            "tracking" -> "锁定 ${CocoClasses.display(s.target.label)} (${s.target.source})"
-            "ambiguous" -> "发现 ${s.detections.size} 个目标，点击黄框锁定"
-            "lost" -> "目标丢失，光点熄灭"
-            else -> "搜索目标中…"
-        }
-        if (!fullscreen) {
-            statusText.text = targetInfo
-        }
         if (old != null && old !== s.bitmap && !old.isRecycled) {
             controller.returnBitmap(old)
         }
     }
 
     override fun onDestroy() {
-        stopCapture("退出")
+        stopCapture()
         eyeSource.release()
         stimulatorClient.stop()
         presentation?.dismiss()
